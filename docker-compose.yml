@@ -1,0 +1,40 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: vision
+      POSTGRES_PASSWORD: vision
+      POSTGRES_DB: vision
+    volumes:
+      - pgdata:/var/lib/postgresql/data   # descartável: é só índice
+    ports:
+      - "8501:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vision"]
+      interval: 3s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-America/Sao_Paulo}
+      NUXT_DATABASE_URL: postgres://vision:vision@db:5432/vision
+      NUXT_GIT_REMOTE: ${GIT_REMOTE:-}
+      NUXT_AI_BASE_URL: ${AI_BASE_URL:-https://api.openai.com/v1}
+      NUXT_AI_API_KEY: ${AI_API_KEY:-}
+      NUXT_AI_MODEL_EXTRACT: ${AI_MODEL_EXTRACT:-gpt-5.6-luna}
+      NUXT_AI_MODEL_STRONG: ${AI_MODEL_STRONG:-gpt-5.4-mini}
+      NUXT_AI_MODEL_CHEAP: ${AI_MODEL_CHEAP:-gpt-5-nano}
+      NUXT_AI_BUDGET_USD: ${AI_BUDGET_USD:-5}
+    volumes:
+      - ${VAULT_PATH:-./vault}:/vault     # fonte da verdade
+    ports:
+      - "8500:3000"
+
+volumes:
+  pgdata:

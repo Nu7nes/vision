@@ -1,0 +1,8 @@
+node_modules
+.nuxt
+.output
+.env
+vault/
+.playwright-mcp
+docs/
+.claude/settings.local.json

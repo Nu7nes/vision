@@ -1,0 +1,118 @@
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+@theme {
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ---------- linguagem de movimento ---------- */
+/* entrada: sobe um pouco e ganha foco (blur → nítido) */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); filter: blur(4px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+.rise { animation: rise .55s var(--ease-out-expo) both; animation-delay: calc(var(--i, 0) * 55ms); }
+
+@keyframes pop {
+  0% { opacity: 0; transform: scale(.6); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.pop { animation: pop .35s var(--ease-spring) both; animation-delay: calc(var(--i, 0) * 55ms + 120ms); }
+
+/* brilho que percorre o texto enquanto carrega */
+@keyframes sheen { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.sheen {
+  background: linear-gradient(90deg, var(--ui-text-dimmed) 0%, var(--ui-text-dimmed) 40%, var(--ui-text-highlighted) 50%, var(--ui-text-dimmed) 60%, var(--ui-text-dimmed) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: sheen 2.2s linear infinite;
+}
+
+/* linhas fantasma (esqueleto) */
+@keyframes ghost { 0%, 100% { opacity: .45; } 50% { opacity: .9; } }
+.ghost { animation: ghost 1.6s ease-in-out infinite; animation-delay: calc(var(--i, 0) * 120ms); }
+
+@media (prefers-reduced-motion: reduce) {
+  .rise, .pop, .sheen, .ghost { animation: none !important; filter: none !important; }
+}
+
+/* Tailwind 4 tirou o cursor de mão dos botões; devolve para tudo que é clicável */
+button:not(:disabled), [role="button"]:not([aria-disabled="true"]), summary, label[for], select { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+
+/* teclas: pastilha arredondada, sempre um tom mais escura que o fundo onde está (botão ou texto) */
+kbd {
+  display: inline-grid; place-items: center; min-width: 1.35em; height: 1.35em; padding: 0 .35em;
+  border-radius: .35rem; background: rgb(0 0 0 / .16); font: 500 .7rem/1 var(--font-mono, ui-monospace, monospace);
+}
+.dark kbd { background: rgb(0 0 0 / .32); }
+
+/* troca de página: a saída afunda e desfoca rápido, a entrada sobe com calma */
+.page-enter-active { transition: opacity .45s var(--ease-out-expo), transform .55s var(--ease-out-expo), filter .45s var(--ease-out-expo); }
+.page-leave-active { transition: opacity .16s ease-in, transform .16s ease-in, filter .16s ease-in; }
+.page-enter-from { opacity: 0; transform: translateY(10px) scale(.995); filter: blur(6px); }
+.page-leave-to { opacity: 0; transform: translateY(-4px); filter: blur(3px); }
+
+/* toque: tudo que é botão afunda levemente ao pressionar */
+button:not(:disabled):active, a[href]:active { transform: scale(.97); transition: transform .08s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter-active, .page-leave-active { transition: opacity .15s !important; transform: none !important; filter: none !important; }
+}
+
+/* barras de rolagem: finas, discretas, ganham contraste no hover */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--ui-text-dimmed) 45%, transparent) transparent; }
+*:hover { scrollbar-color: color-mix(in oklab, var(--ui-text-muted) 65%, transparent) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--ui-text-dimmed) 40%, transparent);
+  border: 3px solid transparent; background-clip: padding-box; border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in oklab, var(--ui-text-muted) 70%, transparent); }
+::-webkit-scrollbar-corner { background: transparent; }
+
+/* troca de documento dentro da wiki: só o conteúdo desliza, a lateral fica */
+.doc-enter-active { transition: opacity .35s var(--ease-out-expo), transform .45s var(--ease-out-expo); }
+.doc-leave-active { transition: opacity .12s ease-in; }
+.doc-enter-from { opacity: 0; transform: translateY(6px); }
+.doc-leave-to { opacity: 0; }
+
+/* ---------- editor da wiki (mesma cara do documento lido) ---------- */
+.wiki-editor .ProseMirror { counter-reset: cite; outline: none; }
+.wiki-editor .ProseMirror > * + * { margin-top: .75rem; }
+.wiki-editor h2 { font-size: 1.25rem; font-weight: 600; padding-top: 1.25rem; color: var(--ui-text-highlighted); letter-spacing: -.01em; }
+.wiki-editor h3 { font-weight: 600; padding-top: .75rem; color: var(--ui-text-highlighted); }
+.wiki-cite { counter-increment: cite; display: inline-block; vertical-align: super; font-size: 10px; font-weight: 500; padding: 0 .2rem; color: var(--ui-primary); }
+.wiki-cite::after { content: "[" counter(cite) "]"; }
+.wiki-link { text-decoration: underline; text-decoration-color: color-mix(in oklab, var(--ui-primary) 50%, transparent); text-decoration-thickness: 2px; text-underline-offset: 4px; color: var(--ui-text-highlighted); }
+.wiki-callout { border-radius: .75rem; padding: .75rem 1rem .75rem 2.6rem; position: relative; background: color-mix(in oklab, var(--ui-info) 9%, transparent); }
+.wiki-callout::before { content: ""; position: absolute; left: 1rem; top: 1.05rem; width: .6rem; height: .6rem; border-radius: 999px; background: var(--ui-info); }
+.wiki-callout-warning { background: color-mix(in oklab, var(--ui-warning) 11%, transparent); } .wiki-callout-warning::before { background: var(--ui-warning); }
+.wiki-callout-tip { background: color-mix(in oklab, var(--ui-success) 9%, transparent); } .wiki-callout-tip::before { background: var(--ui-success); }
+.wiki-callout-danger { background: color-mix(in oklab, var(--ui-error) 9%, transparent); } .wiki-callout-danger::before { background: var(--ui-error); }
+.wiki-callout-note { background: var(--ui-bg-elevated); } .wiki-callout-note::before { background: var(--ui-text-dimmed); }
+.wiki-toggle { border-radius: .75rem; padding: .5rem .75rem .5rem 1.75rem; background: color-mix(in oklab, var(--ui-bg-elevated) 50%, transparent); position: relative; }
+.wiki-toggle::before { content: "▸ " attr(data-toggle); position: absolute; top: -1.6rem; left: .25rem; font-weight: 500; color: var(--ui-text-highlighted); }
+.wiki-toggle { margin-top: 2.25rem !important; }
+.wiki-editor table { width: 100%; border-collapse: separate; border-spacing: 0; border-radius: .75rem; overflow: hidden; box-shadow: 0 0 0 1px var(--ui-border); font-size: .875rem; }
+.wiki-editor th { background: var(--ui-bg-elevated); font-weight: 500; text-align: start; }
+.wiki-editor th, .wiki-editor td { padding: .5rem .75rem; border-top: 1px solid var(--ui-border); vertical-align: top; }
+.wiki-editor tr:first-child > * { border-top: 0; }
+.wiki-editor .selectedCell { background: color-mix(in oklab, var(--ui-primary) 12%, transparent); }
+.wiki-editor ul[data-type="taskList"] { list-style: none; padding: 0; }
+.wiki-editor ul[data-type="taskList"] li { display: flex; gap: .6rem; align-items: flex-start; }
+.wiki-editor ul[data-type="taskList"] li > label { margin-top: .3rem; }
+.wiki-editor ul[data-type="taskList"] li > label input { accent-color: var(--ui-primary); width: 1rem; height: 1rem; }
+.wiki-editor pre { border-radius: .75rem; background: var(--ui-bg-elevated); padding: .75rem 1rem; font-family: var(--font-mono); font-size: 13px; }
+
+/* índice: título de destino pisca suave ao chegar */
+@keyframes flash { 0% { background: color-mix(in oklab, var(--ui-primary) 22%, transparent); } 100% { background: transparent; } }
+.flash { animation: flash 1.4s var(--ease-out-expo) .35s both; border-radius: .5rem; box-shadow: 0 0 0 .4rem transparent; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .flash { animation: none; } }
