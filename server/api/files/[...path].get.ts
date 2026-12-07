@@ -5,10 +5,13 @@ import { parseRange, mimeOf } from '../../lib/range'
 export default defineEventHandler(async (event) => {
   const rel = getRouterParam(event, 'path') ?? ''
   if (!rel.startsWith('attachments/')) throw createError({ statusCode: 403 })
-  const abs = resolveInVault(rel)
+  // prévia de áudio: o original (melhor qualidade) se ainda existir; senão o Opus guardado. ?compact=1 força o Opus.
+  const orig = getQuery(event).compact ? null : await findOriginal(rel)
+  const served = orig ?? rel
+  const abs = resolveInVault(served)
   let size: number
   try { size = (await fs.stat(abs)).size } catch { throw createError({ statusCode: 404 }) }
-  setHeader(event, 'Content-Type', mimeOf(rel))
+  setHeader(event, 'Content-Type', mimeOf(served))
   setHeader(event, 'Accept-Ranges', 'bytes')
   const range = parseRange(getHeader(event, 'range'), size)
   if (range === 'invalid') {

@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { compactPlan, OPUS_BITRATE } from '../lib/audio'
+import { compactPlan, originalMatch, OPUS_BITRATE } from '../lib/audio'
 
 const exec = promisify(execFile)
 
@@ -23,6 +23,13 @@ async function ensureIgnored() {
   const gi = resolveInVault('.gitignore')
   const cur = await fs.readFile(gi, 'utf8').catch(() => '')
   if (!/^\.originals\/?$/m.test(cur)) await fs.writeFile(gi, `${cur}${cur && !cur.endsWith('\n') ? '\n' : ''}.originals/\n`, 'utf8')
+}
+
+/** Caminho relativo do original guardado em .originals/ (se ainda existir no disco). */
+export async function findOriginal(rel: string): Promise<string | null> {
+  if (!/\.opus$/i.test(rel)) return null
+  const files = await fs.readdir(resolveInVault(`.originals/${path.posix.dirname(rel)}`)).catch(() => [] as string[])
+  return originalMatch(rel, files)
 }
 
 /** Converte (se valer a pena) e devolve o novo caminho relativo; em qualquer falha devolve o original intacto. */

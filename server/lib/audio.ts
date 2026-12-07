@@ -44,3 +44,17 @@ export function compactPlan(rel: string, info: { codec?: string, bitrate?: numbe
   if (bitrate <= 40000) return null // já leve (ex.: áudio do WhatsApp ~19 kbps)
   return { target: rel.replace(/\.[^./]+$/, '.opus'), original: `.originals/${rel}` }
 }
+
+/** Dado um .opus comprimido e os arquivos da pasta correspondente em .originals/, devolve o caminho do original. */
+export function originalMatch(rel: string, files: string[]): string | null {
+  if (!/\.opus$/i.test(rel)) return null
+  const dir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : ''
+  const base = rel.slice(dir.length ? dir.length + 1 : 0)
+  if (/\.c\.opus$/i.test(base)) {
+    const want = base.replace(/\.c\.opus$/i, '.opus')
+    return files.includes(want) ? `.originals/${dir}/${want}` : null
+  }
+  const stem = base.replace(/\.opus$/i, '')
+  const hit = files.find(f => f.slice(0, f.lastIndexOf('.')) === stem && isAudio(f))
+  return hit ? `.originals/${dir}/${hit}` : null
+}

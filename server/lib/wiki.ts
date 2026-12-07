@@ -197,3 +197,14 @@ export const outline = (md: string) => parseMarkdown(md).filter(b => b.type === 
 
 /** Páginas citadas com [[Título]]. */
 export const pageLinks = (md: string) => [...new Set([...md.matchAll(/\[\[([^\]]+)\]\]/g)].map(m => pageSlug(m[1])))]
+
+// ---------- itens relacionados por similaridade (vetores) ----------
+const KIND_PT: Record<string, string> = { fact: 'fato', inference: 'inferência', question: 'pergunta' }
+/** Bloco do prompt com itens parecidos com o assunto da página que não citam o nome dela. */
+export function relatedBlock(items: { id: string, kind: string, statement: string }[]): string[] {
+  if (!items.length) return []
+  return ['ITENS RELACIONADOS (achados por semelhança; podem NÃO ser sobre esta página — use só os que claramente forem, e cite-os normalmente):',
+    ...items.map(i => `[${i.id}] (${KIND_PT[i.kind] ?? i.kind}) ${i.statement}`)]
+}
+/** Relacionados que a página de fato usou (os não usados podem voltar numa próxima atualização). */
+export const citedRelated = (related: string[], cited: string[]) => related.filter(id => cited.includes(id))

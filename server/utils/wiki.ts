@@ -2,7 +2,8 @@
 // Fluxo: a IA PROPÕE a estrutura (quais páginas) → você aprova → a IA ESCREVE cada página citando os fatos
 // → você aprova o texto. Nada vira página aprovada sem você.
 import { promises as fs } from 'node:fs'
-import { collectEntities, itemsForPage, checkCitations, pageSlug, type WikiSource, type WikiItem } from '../lib/wiki'
+import { collectEntities, itemsForPage, checkCitations, pageSlug, relatedBlock, citedRelated, type WikiSource, type WikiItem } from '../lib/wiki'
+import { itemText } from '../lib/ask'
 import { costOf } from '../lib/pricing'
 import { resolvePerson } from '../lib/people'
 
@@ -229,11 +230,29 @@ function newItems(p: WikiPage, sources: WikiSource[], max = Infinity) {
   return itemsForPage(aliasesOf(p), sources, max, new Set(p.seen))
 }
 const BATCH = 120
+const RELATED = 20 // máximo de itens "parecidos" por página
+const RELATED_DIST = 0.4 // distância cosseno máxima até o centro do assunto
+
+/** Itens parecidos com o assunto da página (centro dos vetores dos itens dela) que não citam o nome dela.
+ *  Usa só vetores já gravados: não custa nada aqui. */
+async function relatedItems(anchors: string[], exclude: string[]) {
+  if (!anchors.length) return []
+  const { rows } = await db().query(
+    `with c as (select avg(embedding) as v from item_vectors where item_id = any($1))
+     select i.id, i.kind, i.statement from items i join item_vectors v on v.item_id = i.id, c
+     where c.v is not null and ${USABLE} and not (i.id = any($2)) and (v.embedding <=> c.v) < $3
+     order by v.embedding <=> c.v limit $4`, [anchors, exclude, RELATED_DIST, RELATED]).catch((e) => { console.warn('[wiki] relacionados', e.message); return { rows: [] } })
+  return rows as { id: string, kind: string, statement: string }[]
+}
 
 async function pageInput(p: WikiPage, sources?: WikiSource[]) {
   sources ??= await loadSources()
   const update = !!p.body && p.seen.length > 0
   const items = newItems(p, sources, BATCH)
+  // âncoras: tudo que já é desta página (citado + o que bate pelo nome); exclui o que ela já viu ou recebe agora
+  const byName = itemsForPage(aliasesOf(p), sources, 400).map(i => i.id)
+  const anchors = [...new Set([...p.sources, ...byName])]
+  const related = items.length ? await relatedItems(anchors, [...new Set([...anchors, ...p.seen, ...items.map(i => i.id)])]) : []
   const glossary = await glossaryBlock()
   const fixed = p.corrected?.length ? (await db().query('select id, status, statement from items where id = any($1)', [p.corrected])).rows : []
   const pages = await listPages()
@@ -247,8 +266,9 @@ async function pageInput(p: WikiPage, sources?: WikiSource[]) {
     ...(fixed.length ? ['', 'ITENS CITADOS QUE O USUÁRIO CORRIGIU (ajuste as frases que os citam; se descartado, remova a frase e a citação; o glossário vale):',
       ...fixed.map((i: any) => `[${i.id}] ${i.status === 'rejected' || i.status === 'corrected' ? 'DESCARTADO' : `agora diz: ${i.statement}`}`)] : []),
     '', update ? 'ITENS NOVOS:' : 'ITENS:', ...items.map(i => `[${i.id}] (${KIND_LABEL[i.kind]}) ${i.statement}`),
+    ...(related.length ? ['', ...relatedBlock(related)] : []),
   ].join('\n')
-  return { text, items, update: update || fixed.length > 0 }
+  return { text, items, related, update: update || fixed.length > 0 }
 }
 
 export async function estimatePages(slugs: string[]) {
@@ -268,13 +288,16 @@ export async function estimatePages(slugs: string[]) {
     const out = r.update ? Math.ceil(p.body.length / 3) + 1500 : 3500
     cost += costOf(m.extract, { input: Math.ceil((r.text.length + UPDATE_SYSTEM.length) / 4) + 300, cachedInput: 0, output: out }) ?? 0
   }
-  return { model: m.extract, cost, pages: slugs.length, items, updates }
+  // itens ainda sem vetor são indexados antes (para achar os relacionados); custo de embedding é mínimo
+  const missing = await missingVectors()
+  const indexing = missing.length ? costOf(m.embed, { input: missing.reduce((s, r) => s + itemText(r).length / 4, 0), cachedInput: 0, output: 0 }) ?? 0 : 0
+  return { model: m.extract, cost: cost + indexing, pages: slugs.length, items, updates, toIndex: missing.length, indexing }
 }
 
 export async function writePage(slug: string, sources?: WikiSource[]) {
   const p = await getPage(slug)
   if (!p) throw new Error(`página ${slug} não existe`)
-  const { text, items, update } = await pageInput(p, sources)
+  const { text, items, related, update } = await pageInput(p, sources)
   if (!items.length && !p.corrected?.length) throw new Error(update ? 'nada novo para esta página' : 'nenhum item de conhecimento encontrado para esta página')
   const { data, record } = await aiJson<{ markdown: string, rationale: string }>({
     stage: 'wiki', model: stageModels().extract, schemaName: 'wiki_page', schema: PAGE_SCHEMA,
@@ -285,13 +308,13 @@ export async function writePage(slug: string, sources?: WikiSource[]) {
   const dropped = p.corrected?.length
     ? new Set((await db().query(`select id from items where id = any($1) and status in ('rejected', 'corrected')`, [p.corrected])).rows.map((r: any) => r.id))
     : new Set<string>()
-  const valid = new Set([...(update ? p.sources : []), ...items.map(i => i.id)].filter(id => !dropped.has(id)))
+  const valid = new Set([...(update ? p.sources : []), ...items.map(i => i.id), ...related.map(i => i.id)].filter(id => !dropped.has(id)))
   const check = checkCitations(data.markdown.replace(/^#\s+.*\n+/, ''), valid)
   const next: WikiPage = {
     ...p, body: check.markdown.trim(), sources: check.cited, status: 'draft', model: record.model, auditId: record.id,
     quality: { sentences: check.sentences, uncited: check.uncited, invalid: check.invalid.length },
     previous: p.status === 'approved' ? p.body : p.previous, updated: new Date().toISOString(),
-    seen: [...new Set([...p.seen, ...items.map(i => i.id)])], fresh: undefined,
+    seen: [...new Set([...p.seen, ...items.map(i => i.id), ...citedRelated(related.map(i => i.id), check.cited)])], fresh: undefined,
     corrected: [],
   }
   await savePage(next, `wiki: ${update ? 'atualização' : 'rascunho'} de ${p.title}`)
@@ -314,6 +337,7 @@ export function queueWrite(slugs: string[]) {
   writing = { slugs, done: 0, failed: 0, cost: 0 }
   ;(async () => {
     const sources = await loadSources()
+    try { await syncVectors() } catch (e: any) { console.warn('[wiki] não indexei vetores', e.message) } // sem vetores, só fica sem os relacionados
     for (const slug of slugs) {
       writing!.current = slug
       emit('wiki.progress', { ...writing! })

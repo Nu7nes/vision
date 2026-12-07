@@ -4,10 +4,10 @@ import { checkCitations } from '../lib/wiki'
 import { costOf } from '../lib/pricing'
 
 // itens que valem para responder: não rejeitados e não cotidiano (a menos que você tenha resgatado)
-const USABLE = `i.status not in ('rejected', 'corrected') and (coalesce(i.relevance, 'relevante') <> 'irrelevante' or i.status = 'confirmed')`
+export const USABLE = `i.status not in ('rejected', 'corrected') and (coalesce(i.relevance, 'relevante') <> 'irrelevante' or i.status = 'confirmed')`
 
 /** Itens sem embedding (ou com texto alterado). */
-async function missingVectors() {
+export async function missingVectors() {
   const { rows } = await db().query(
     `select i.id, i.statement, i.quote, i.category, md5(i.statement || coalesce(i.quote, '') || coalesce(i.category, '')) as hash
      from items i left join item_vectors v on v.item_id = i.id

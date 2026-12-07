@@ -45,11 +45,12 @@ async function vocabularyPrompt() {
   return names.length ? `Conversa de trabalho em português do Brasil sobre logística. Nomes: ${[...new Set(names)].join(', ')}.` : undefined
 }
 
-async function transcribeAudio(abs: string, name: string, captureId?: string, model?: string) {
-  const seconds = await probeSeconds(abs)
+// src = de onde sai o som (o original, se existir); abs = onde ficam os arquivos auxiliares (ao lado do anexo)
+async function transcribeAudio(abs: string, name: string, captureId?: string, model?: string, src = abs) {
+  const seconds = await probeSeconds(src)
   model ??= defaultTranscribeModel(name, seconds)
   const diarize = isDiarizeModel(model)
-  if (!diarize) return transcribeInChunks(abs, name, seconds, model, captureId)
+  if (!diarize) return transcribeInChunks(abs, name, seconds, model, captureId, src)
   const prompt = diarize ? undefined : await vocabularyPrompt()
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'vision-audio-'))
   const segs = planSegments(seconds, 300) // partes de 5 min: respostas mais rápidas e progresso visível
@@ -63,7 +64,7 @@ async function transcribeAudio(abs: string, name: string, captureId?: string, mo
       let res: { text: string, segments?: any[] }
       try { res = JSON.parse(await fs.readFile(partCache, 'utf8')) } catch {
         const out = path.join(tmp, `part${i}.mp3`)
-        await exec('ffmpeg', ['-v', 'error', '-y', '-ss', String(seg.start), '-t', String(seg.duration), '-i', abs,
+        await exec('ffmpeg', ['-v', 'error', '-y', '-ss', String(seg.start), '-t', String(seg.duration), '-i', src,
           '-ac', '1', '-ar', '16000', '-b:a', '32k', out])
         res = await aiTranscribe({ file: await fs.readFile(out), filename: `part${i}.mp3`, seconds: seg.duration, model, prompt, captureId })
         await fs.writeFile(partCache, JSON.stringify({ text: res.text, segments: res.segments }), 'utf8')
@@ -82,8 +83,8 @@ async function transcribeAudio(abs: string, name: string, captureId?: string, mo
 
 /** Transcrição em trechos de ~30s cortados nas pausas: dá tempo a cada trecho (para ouvir e corrigir)
  *  e permite marcar trechos suspeitos. Grava "<anexo>.segments.json" ao lado do texto. */
-async function transcribeInChunks(abs: string, name: string, seconds: number, model: string, captureId?: string) {
-  const { stderr } = await exec('ffmpeg', ['-hide_banner', '-nostats', '-i', abs, '-af', 'silencedetect=noise=-25dB:d=0.3', '-f', 'null', '-'], { maxBuffer: 32 * 1024 * 1024 })
+async function transcribeInChunks(abs: string, name: string, seconds: number, model: string, captureId?: string, src = abs) {
+  const { stderr } = await exec('ffmpeg', ['-hide_banner', '-nostats', '-i', src, '-af', 'silencedetect=noise=-25dB:d=0.3', '-f', 'null', '-'], { maxBuffer: 32 * 1024 * 1024 })
   const chunks = planChunks(seconds, parseSilences(stderr))
   const prompt = await vocabularyPrompt()
   const names = (await listPeople()).flatMap(p => [p.name, ...p.aliases]).filter(Boolean)
@@ -97,7 +98,7 @@ async function transcribeInChunks(abs: string, name: string, seconds: number, mo
       let text: string
       try { text = JSON.parse(await fs.readFile(partCache, 'utf8')).text } catch {
         const out = path.join(tmp, `c${i}.mp3`)
-        await exec('ffmpeg', ['-v', 'error', '-y', '-ss', String(c.start), '-t', String(c.end - c.start), '-i', abs, '-ac', '1', '-ar', '16000', '-b:a', '32k', out])
+        await exec('ffmpeg', ['-v', 'error', '-y', '-ss', String(c.start), '-t', String(c.end - c.start), '-i', src, '-ac', '1', '-ar', '16000', '-b:a', '32k', out])
         text = (await aiTranscribe({ file: await fs.readFile(out), filename: `c${i}.mp3`, seconds: c.end - c.start, model, prompt, captureId })).text ?? ''
         await fs.writeFile(partCache, JSON.stringify({ text }), 'utf8')
       }
@@ -146,7 +147,9 @@ export async function deriveText(rel: string, captureId?: string): Promise<strin
   else if (kind === 'sheet') text = await sheetToText(await fs.readFile(abs))
   else if (kind === 'audio') {
     if (!aiEnabled()) return null
-    text = await transcribeAudio(abs, name, captureId, modelOverride.get(rel))
+    // transcreve do original (qualidade máxima) quando ele ainda existe; senão, do Opus
+    const orig = await findOriginal(rel)
+    text = await transcribeAudio(abs, name, captureId, modelOverride.get(rel), orig ? resolveInVault(orig) : abs)
     modelOverride.delete(rel)
   }
   if (text == null || kind === 'text') return text // texto puro não precisa de cache

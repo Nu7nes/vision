@@ -49,3 +49,17 @@ describe('compactPlan (guardar áudio em Opus)', () => {
     expect(compactPlan('a/x.mp4', { codec: 'aac', bitrate: 128000, video: true })).toBeNull()
   })
 })
+
+import { originalMatch } from '../../server/lib/audio'
+describe('originalMatch (achar o original de um .opus)', () => {
+  it('casa pelo nome-base, qualquer extensão', () => {
+    expect(originalMatch('attachments/x/Audio 1.opus', ['Audio 10.m4a', 'Audio 1.mp4'])).toBe('.originals/attachments/x/Audio 1.mp4')
+  })
+  it('opus reconvertido (.c.opus) volta para o .opus original', () => {
+    expect(originalMatch('attachments/x/a.c.opus', ['a.opus'])).toBe('.originals/attachments/x/a.opus')
+  })
+  it('sem original: null', () => {
+    expect(originalMatch('attachments/x/a.opus', ['b.mp3'])).toBeNull()
+    expect(originalMatch('attachments/x/a.mp3', ['a.wav'])).toBeNull() // só comprimidos têm original
+  })
+})

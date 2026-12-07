@@ -52,6 +52,8 @@ async function askWrite(slugs: string[] | 'stale') {
           run: async () => { await $fetch('/api/wiki/write', { method: 'POST', body: target }) } }
       : { title: `Escrever ${slugs.length} página(s)`, detail: `Usa ${est.items} itens de conhecimento como fonte. Cada frase cita de onde veio; você revisa e aprova cada página.`, ...est,
           run: async () => { await $fetch('/api/wiki/write', { method: 'POST', body: target }); selected.value = [] } }
+    confirm.value.detail += ' Também entram até 20 itens parecidos por página que não citam o nome dela (busca por semelhança).'
+      + (est.toIndex ? ` Antes, indexa ${est.toIndex} item(ns) ainda sem vetor (~US$${est.indexing.toFixed(4)}, incluído).` : '')
   } catch (e) { fail(e) } finally { estimating.value = false }
 }
 

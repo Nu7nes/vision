@@ -118,3 +118,16 @@ describe('checkCitations com blocos', () => {
     expect(r.uncited).toBe(0)
   })
 })
+
+import { relatedBlock, citedRelated } from '../../server/lib/wiki'
+describe('itens relacionados por vetor (escrita da wiki)', () => {
+  it('vira um bloco separado, avisando que podem não ser da página', () => {
+    const b = relatedBlock([{ id: 'a.1', kind: 'fact', statement: 'NF entra pela tabela X' }])
+    expect(b[0]).toMatch(/RELACIONADOS/)
+    expect(b[1]).toBe('[a.1] (fato) NF entra pela tabela X')
+  })
+  it('sem itens, sem bloco', () => { expect(relatedBlock([])).toEqual([]) })
+  it('só os citados contam como vistos', () => {
+    expect(citedRelated(['a.1', 'b.2'], ['b.2', 'z.9'])).toEqual(['b.2'])
+  })
+})
